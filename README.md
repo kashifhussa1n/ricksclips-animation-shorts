@@ -4,7 +4,7 @@
 
 ## See what you get
 
-<img src="media/demo.gif" width="270" alt="A Short made with this skill">
+<img src="media/demo-final.gif" width="270" alt="A Short made with this skill">
 
 ### Side by side with a reference channel
 
