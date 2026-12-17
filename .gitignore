@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+config.json
+renders/
+review/
+videos/*/vo.*
+*.blend1

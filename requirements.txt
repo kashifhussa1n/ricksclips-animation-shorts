@@ -1,0 +1,5 @@
+numpy>=1.26
+opencv-python-headless>=4.9
+pillow>=10.0
+fonttools>=4.40
+faster-whisper>=1.0
