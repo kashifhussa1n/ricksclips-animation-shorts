@@ -1,4 +1,4 @@
-# Cutout Animation Shorts
+# Ricks Clips Animation Shorts
 
 2D cut-out characters with expressive faces, acting inside a lit 3D world under a camera that never stops moving. Script to finished Short, rendered in **Blender**.
 

@@ -40,6 +40,10 @@ ee.taa_render_samples = SAMPLES
 ee.use_raytracing = True; ee.ray_tracing_method = "SCREEN"
 ee.ray_tracing_options.resolution_scale = "1"; ee.ray_tracing_options.trace_max_roughness = 0.6
 ee.use_fast_gi = True; ee.use_shadows = True; ee.shadow_ray_count = 2; ee.shadow_step_count = 8
+try:
+    ee.shadow_pool_size = "1024"               # "Shadow buffer full" at the default 512 MB
+except Exception as e:
+    print("shadow pool", e)
 ee.use_volumetric_shadows = True; ee.volumetric_tile_size = "8"; ee.volumetric_samples = 48
 ee.volumetric_start, ee.volumetric_end = 0.5, 260
 ee.use_gtao = True
@@ -390,6 +394,7 @@ def lantern(x, y, z, mat=None, light=True, color="#FF7A40", energy=25, r=0.2):
         bpy.context.object.data.materials.append(M_BLACK)
     if light:
         ld = bpy.data.lights.new("LanternLight", "POINT"); ld.energy = energy; ld.color = hexc(color); ld.shadow_soft_size = 0.15
+        ld.use_shadow = False                  # glow only: dozens of shadowed lanterns overflow the shadow pool (8 s/frame)
         ld.use_custom_distance = True; ld.cutoff_distance = 9
         lo = link(bpy.data.objects.new("LanternLight", ld)); lo.location = (x, y, z)
 
