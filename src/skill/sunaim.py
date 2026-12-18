@@ -3,7 +3,7 @@
 aim_sun_dir(): the direction TO the sun that puts it beyond the subject as seen from the shot's first camera key,
 `az` rad to the right of the view line and `el` rad high, so cast shadows run from the feet toward the lens.
 cool_fill(): a shadowless cool sun from the side opposite the key (or from the camera's side when the sun is behind the
-subject), so shaded faces of the set read blue-violet instead of muddy (the golden-hour look).
+subject), so shaded faces of the set read blue-violet instead of muddy (the Gus look).
 """
 import bpy, math
 from mathutils import Vector

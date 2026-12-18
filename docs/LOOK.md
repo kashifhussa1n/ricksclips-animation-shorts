@@ -1,3 +1,5 @@
+> **Update:** the current default look is Cycles (see `SKILL.md`, section "Look v6"). The EEVEE recipe below is still available with `--look v5`.
+
 # Look recipe
 
 The target is a warm golden-hour 3D world, soft and slightly hazy, with flat, bold 2D characters that read instantly on

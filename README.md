@@ -4,22 +4,24 @@
 
 ## See what you get
 
-<img src="media/demo-final.gif" width="270" alt="A Short made with this skill">
+<img src="media/demo-v7.gif" width="270" alt="A Short made with this skill">
 
 ### Side by side with a reference channel
 
-<img src="media/comparison.jpg" width="900" alt="Frames from this skill compared with frames from Ricks Clips">
+<img src="media/comparison-v7.jpg" width="900" alt="Frames from this skill compared with frames from Ricks Clips">
 
 <sub>Bottom row: frames from Rick's Clips on YouTube, shown for comparison only. All rights belong to the creator. Not affiliated.</sub>
 
 ## What's inside
 - Script writer (`references/script-playbook.md`) and directing guide (`references/directing-guide.md`)
 - Cut-out characters with emoji-range emotions
-- Golden-hour 3D world and a gliding camera system
+- Golden-hour 3D world and a camera that never stops: big push-ins and crane-outs that land on the stressed word
+- Lively acting: bendy arms, squash-and-stretch takes, blinks, lip sync, camera impacts, story-driven transitions
 - Word-by-word captions, 1080x1920
 
 ## What it runs on
-- **Renders in Blender 4.5 (EEVEE)**
+- **Renders in Blender 4.5**, **Cycles** (GPU, denoised) by default; `--look v5` switches to the older EEVEE look
+- Photo textures, props and sky maps from [Poly Haven](https://polyhaven.com) (CC0), downloaded on request with `src/skill/polyhaven.py`
 - Python for voice timing, captions and tools
 
 ## How to use it

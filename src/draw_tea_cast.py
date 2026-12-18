@@ -1,8 +1,8 @@
 """Draw the Tea Duel cast and props as cut-out card parts (same system as draw_character.py).
 
-Each character gets its own folder under assets/tea/<id>/ with head, face_<emotion>, body, arm_L, arm_R
+Each character gets its own folder under assets/tea_v5/<id>/ with head, face_<emotion>, body, arm_L, arm_R
 (and body_kneel where needed), plus sweat and shock_lines, and a parts.json with rectangles, pivots and rig points.
-Props go to assets/tea/props/.  Afterwards bake the dome normals for every folder (make_normals.py).
+Props go to assets/tea_v5/props/.  Afterwards bake the dome normals for every folder (make_normals.py).
 
 Run:  .venv\\Scripts\\python src\\draw_tea_cast.py assets\\tea
 """
@@ -10,7 +10,7 @@ import json, math, os, sys
 import cv2
 import numpy as np
 
-ROOT_OUT = sys.argv[1] if len(sys.argv) > 1 else "assets/tea"
+ROOT_OUT = sys.argv[1] if len(sys.argv) > 1 else "assets/tea_v5"
 PPM, SS = 2000, 2
 S = PPM * SS
 OUTLINE = 0.027
@@ -409,6 +409,16 @@ def mouth(c, kind, seed=0):
             ink(c, [(xx, z + 0.006 + 0.006 * math.sin(xx * 160)), (xx, z - 0.004)], 0.006, smooth_n=0, t0=1, t1=0.6)
     elif kind == "smirk":
         ink(c, [(-0.036, z + 0.002), (-0.01, z - 0.006), (0.02, z - 0.002), (0.044, z + 0.018)], 0.015, t0=0.5, t1=0.35)
+    elif kind in ("talk_a", "talk_b"):   # v5 lip sync: D-shaped talking mouths, half open / open (top teeth on the open one)
+        w, dpt = (0.082, 0.030) if kind == "talk_a" else (0.096, 0.056)
+        top = [(xx, z + 0.010 + 0.003 * (1 - (2 * xx / w) ** 2)) for xx in np.linspace(-w / 2, w / 2, 16)]
+        m = top + [(w / 2 * math.cos(t), z + 0.010 - dpt * math.sin(t) ** 0.9) for t in np.linspace(0.0, math.pi, 32)]
+        m = wobble(m, 0.0012, seed)
+        inked_shape(c, m, MOUTH, 0.012)
+        mm = c.mask(m, -0.008)
+        clipped(c, TONGUE, blob(0.004, z + 0.010 - dpt * 0.80, w * 0.30, dpt * 0.32), mm)
+        if kind == "talk_b":
+            clipped(c, WHITE, [(-w / 2, z + 0.02), (w / 2, z + 0.02), (w / 2, z - 0.004), (-w / 2, z - 0.004)], mm)
 
 FACE = {   # emotion -> (eyes, brow raise, brow tilt (deg, + = inner ends up), mouth, extras)
     "neutral":    ("dot", 0.0, -4, "leaf", ()),
@@ -431,9 +441,12 @@ FACE = {   # emotion -> (eyes, brow raise, brow tilt (deg, + = inner ends up), m
     "cheer":      ("happy", 0.03, 4, "smile_open", ()),
 }
 
-def draw_face(ch, emo, headmask):
+VARIANTS = ("bl", "ta", "tb")   # v5: blink (eyes shut), talk half open, talk open; the engine swaps them on the voice
+def draw_face(ch, emo, headmask, var=""):
     x0, x1, z0, z1 = ch.hr
-    c = ch.C("face_" + emo, x0, x1, z0, z1, pivot=(0.0, 1.32))
+    if var == "bl" and (ch.spec.get("brows") == "white" or FACE.get(emo, ("line",))[0] in ("line", "happy", "calm")):
+        return                       # eyes already shut or hidden: no blink drawing needed
+    c = ch.C("face_" + emo + ("_" + var if var else ""), x0, x1, z0, z1, pivot=(0.0, 1.32))
     sp = ch.spec; bstyle = sp.get("brows", "soft"); sd = ch.seed
     inside = cv2.erode(headmask, np.ones((5, 5), np.uint8))
     if bstyle == "white":            # the master: eyes hidden under huge brows
@@ -443,6 +456,10 @@ def draw_face(ch, emo, headmask):
         else:
             white_brow(c, -1); white_brow(c, 1)
         mz = {"calm": "soft", "sly": "smirk", "whisper": "o"}[emo]
+        if var in ("ta", "tb"):      # the master talks under his beard: a small dark mouth that opens
+            r = (0.016, 0.014) if var == "ta" else (0.020, 0.026)
+            cv2.fillPoly(c.img, [c.pts(blob(0, 1.400, r[0], r[1], amp=0.06, seed=sd))], LINE, cv2.LINE_AA)
+            ch.save(c); return
         if mz == "soft":
             ink(c, [(-0.022, 1.414), (0.0, 1.404), (0.022, 1.414)], 0.010, t0=0.5, t1=0.5)
         elif mz == "smirk":
@@ -451,6 +468,10 @@ def draw_face(ch, emo, headmask):
             cv2.fillPoly(c.img, [c.pts(blob(0, 1.398, 0.015, 0.018, amp=0.06, seed=sd))], LINE, cv2.LINE_AA)
         ch.save(c); return
     ek, braise, btilt, mk, extras = FACE[emo]
+    if var == "bl":
+        ek = "line"
+    elif var in ("ta", "tb"):
+        mk = "talk_a" if var == "ta" else "talk_b"
     if "pale" in extras:             # blue-grey wash + gloom lines
         clipped(c, bgra("#8FA4C4"), ch.hshape(-0.01), inside, 0.62)
         for k, x in enumerate(np.linspace(-0.09, 0.09, 5)):
@@ -673,6 +694,8 @@ def build(cid, spec, emotions):
     hm = draw_head(ch)
     for e in emotions:
         draw_face(ch, e, hm)
+        for v in VARIANTS:
+            draw_face(ch, e, hm, v)
     draw_body(ch); draw_tail(ch); draw_arms(ch); draw_extras(ch)
     ch.write(dict(shoulder=[0.15, 1.265], head=1.32, hand=[0.012, -0.385], kneel_drop=0.52))
 
@@ -739,6 +762,79 @@ def katana(name, grip, guard, blade_len=0.78, grip_len=0.24, ornate=False):
 katana("katana_sen", "#6B3FA0", "#E2B23C", 0.86, 0.28, ornate=True)
 katana("katana_red", "#B8322B", "#2A2A2A")
 katana("katana_ronin", "#3A3A3A", "#2A2A2A", 0.70)
+
+# ---- v7 hero props for close-up inserts, drawn at 2x size (use scale 0.5 in Blender = 4000 px per metre on screen)
+def katana_hero(name, grip="#6B3FA0", K=2.0):
+    """A real katana, pointing up, pivot at the guard: purple-wrapped grip, gold tsuba and habaki, a blade with a slight
+    curve (sori), a shinogi ridge, a wavy hamon and a proper kissaki. The spine (top when tilted right) is the -x side."""
+    L, w0, w1 = 0.92 * K, 0.052 * K, 0.042 * K
+    OL = 0.0045 * K
+    c = P(name, -0.07 * K, 0.07 * K, -0.30 * K, L + 0.03 * K, pivot=(0.0, 0.0))
+    us = np.linspace(0, 1, 60)
+    cx = lambda u: -0.030 * K * u * u                                   # sori: the tip bends toward the spine
+    z0 = 0.045 * K; zk = L - 0.075 * K                                  # habaki top, yokote (start of the point)
+    zz = z0 + (zk - z0) * us; ww = w0 + (w1 - w0) * us
+    spine = [(cx(u) - wv / 2, z) for u, z, wv in zip(us, zz, ww)]
+    edge = [(cx(u) + wv / 2, z) for u, z, wv in zip(us, zz, ww)]
+    tip = (cx(1.0) - w1 / 2 + 0.002 * K, L)                             # the point sits on the spine side
+    kis = [(edge[-1][0] + (tip[0] - edge[-1][0]) * (1 - math.cos(t * math.pi / 2)) , zk + (L - zk) * math.sin(t * math.pi / 2)) for t in np.linspace(0, 1, 16)[1:]]
+    blade = spine[:] + [tip] + list(reversed(edge + kis[:-1]))
+    fill_outlined(c, blade, bgra("#9EAAC2"), OL)
+    bm = c.mask(blade, -0.003 * K)
+    # shinogi-ji: the darker flat strip along the spine, ending in the ko-shinogi line at the yokote
+    sj = [(x, z) for x, z in spine] + [(cx(1.0) - w1 * 0.05, zk + 0.01 * K)] + [(cx(u) - wv * 0.12, z) for u, z, wv in reversed(list(zip(us, zz, ww)))]
+    clipped(c, bgra("#7F8BA6"), sj, bm)
+    # hamon: the lighter tempered zone along the edge with a wavy (notare / gunome) boundary
+    rng = np.random.default_rng(3)
+    wav = [(cx(u) + wv * (0.12 + 0.13 * math.sin(u * 38) + 0.06 * math.sin(u * 83 + 1.3)), z) for u, z, wv in zip(np.linspace(0, 1, 240), np.linspace(z0, zk, 240), np.linspace(w0, w1, 240))]
+    ham = wav + [(edge[-1][0] - 0.004 * K, zk + 0.03 * K)] + [(x + 0.01 * K, z) for x, z in reversed(edge)]
+    clipped(c, bgra("#EEF2F8"), ham, bm)
+    clipped_stroke(c, bgra("#FFFFFF"), [(x - 0.0035 * K, z) for x, z in edge[2:]] + [(kis[-3][0], kis[-3][1])], 0.0035 * K, bm)
+    clipped_stroke(c, bgra("#D7DEEA"), [(cx(u) - wv * 0.12, z) for u, z, wv in zip(us, zz, ww)], 0.0025 * K, bm)   # ridge glint
+    outline(c, blade, OL)
+    # habaki (gold collar), tsuba (guard, seen edge-on), grip with diamond wrap, gold end cap
+    hb = [(-w0 / 2 - 0.004 * K, 0.004 * K), (w0 / 2 + 0.004 * K, 0.004 * K), (w0 / 2 + 0.002 * K, z0), (-w0 / 2 - 0.002 * K, z0)]
+    fill_outlined(c, hb, bgra("#E2B23C"), OL)
+    clipped_stroke(c, bgra("#F6DC8A"), [(-w0 / 2 + 0.004 * K, 0.010 * K), (-w0 / 2 + 0.004 * K, z0 - 0.006 * K)], 0.004 * K, c.mask(hb, -0.002 * K))
+    fill_outlined(c, ell(0, -0.004 * K, 0.060 * K, 0.013 * K), bgra("#C99A2E"), OL)
+    gr = chaikin([(-0.019 * K, -0.016 * K), (0.019 * K, -0.016 * K), (0.017 * K, -0.27 * K), (-0.017 * K, -0.27 * K)], 1)
+    fill_outlined(c, gr, bgra(grip), OL)
+    gm = c.mask(gr, -0.002 * K)
+    for z in np.linspace(-0.03 * K, -0.25 * K, 9):
+        clipped(c, bgra("#F2ECDD"), [(0, z + 0.009 * K), (0.010 * K, z), (0, z - 0.009 * K), (-0.010 * K, z)], gm)
+        clipped_stroke(c, shade_of(bgra(grip), 1.5), [(-0.02 * K, z - 0.012 * K), (0.02 * K, z + 0.012 * K)], 0.003 * K, gm)
+    fill_outlined(c, ell(0, -0.272 * K, 0.019 * K, 0.010 * K), bgra("#E2B23C"), OL)
+    c.save(props)
+
+katana_hero("katana_hero")
+
+def leaf_hero(name, K=2.0):
+    """An autumn leaf for close-ups: almond shape with a pointed tip, midrib and side veins, orange with a warm centre,
+    thin outline, short stem. Long axis vertical (stem down), pivot at its centre, 7 cm long."""
+    c = P(name, -0.025 * K, 0.025 * K, -0.045 * K, 0.040 * K, pivot=(0.0, 0.0))
+    side = [(0.018 * K * math.sin(math.pi * t) ** 0.8 * (1 - 0.25 * t), -0.030 * K + 0.066 * K * t) for t in np.linspace(0, 1, 40)]
+    pts = side + [(-x, z) for x, z in reversed(side)]
+    fill_outlined(c, pts, bgra("#D23E0E"), 0.0035 * K)
+    m = c.mask(pts, -0.0015 * K)
+    clipped(c, bgra("#EE7A16"), ell(-0.004 * K, 0.002 * K, 0.009 * K, 0.022 * K), m, alpha=0.75)
+    clipped(c, bgra("#C9521F"), [(0.004 * K, -0.03 * K), (0.03 * K, -0.03 * K), (0.03 * K, 0.04 * K), (0.006 * K, 0.04 * K)], m, alpha=0.35)
+    clipped_stroke(c, bgra("#A8401A"), [(0, -0.030 * K), (0.0, 0.033 * K)], 0.0022 * K, m)
+    for z in np.linspace(-0.020 * K, 0.020 * K, 5):
+        for sx in (-1, 1):
+            clipped_stroke(c, bgra("#B94A1E"), [(0, z), (sx * 0.013 * K, z + 0.011 * K)], 0.0015 * K, m)
+    noodle(c, [(0, -0.030 * K), (0.001 * K, -0.036 * K), (0.003 * K, -0.042 * K)], bgra("#8E3418"), 0.0025 * K, 0.0012 * K)
+    c.save(props)
+
+leaf_hero("leaf_hero")
+
+c = P("stomp", -0.40, 0.40, -0.02, 0.36, pivot=(0.0, 0.0))   # a stomp: dust puff low on the ground, chips flying out
+for x, z, r in ((-0.22, 0.06, 0.07), (0.23, 0.065, 0.075), (-0.09, 0.10, 0.10), (0.10, 0.11, 0.105), (0.0, 0.06, 0.09), (-0.32, 0.035, 0.04), (0.33, 0.04, 0.045)):
+    fill_outlined(c, ell(x, z, r, r * 0.8), bgra("#EFE3CC"), 0.008)
+for x, z, r in ((-0.07, 0.13, 0.045), (0.12, 0.14, 0.045)):
+    fill(c, ell(x, z, r, r * 0.65), bgra("#FFF8EA"))
+for x, z, a in ((-0.30, 0.22, 20), (-0.16, 0.30, -15), (0.20, 0.29, 35), (0.33, 0.20, -30)):
+    fill_outlined(c, rot([(x - 0.018, z - 0.012), (x + 0.02, z - 0.008), (x + 0.004, z + 0.016)], x, z, a), bgra("#8A6A4E"), 0.006)
+c.save(props)
 
 c = P("bowl", -0.09, 0.09, -0.06, 0.07)          # black tea bowl seen a little from above, green tea
 fill_outlined(c, chaikin([(-0.075, 0.03), (0.075, 0.03), (0.06, -0.03), (0.03, -0.05), (-0.03, -0.05), (-0.06, -0.03)], 2), bgra("#2A2630"), 0.012)

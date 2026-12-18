@@ -49,12 +49,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("frames"); ap.add_argument("words"); ap.add_argument("fps", type=float); ap.add_argument("out")
     ap.add_argument("--audio"); ap.add_argument("--crf", default="16")
+    ap.add_argument("--start", type=float, default=0.0, help="v7: the frames start at this time (a clip from mid-video)")
     a = ap.parse_args()
     caps = groups(json.load(open(a.words, encoding="utf-8")))
     frames = sorted(glob.glob(os.path.join(a.frames, "f_*.jpg")))
     tmp = tempfile.mkdtemp(prefix="caps_"); blank = None; cache = {}
     for n in range(len(frames)):
-        t = n / a.fps
+        t = a.start + n / a.fps
         cur = next((c for c in caps if c["start"] <= t < c["end"]), None)
         p = os.path.join(tmp, f"c_{n + 1:04d}.png")
         if cur is None:
@@ -67,14 +68,16 @@ def main():
         if k not in cache:
             cache[k] = os.path.join(tmp, f"k_{len(cache)}.png"); draw(cur["text"], s).save(cache[k])
         os.link(cache[k], p)
-    cmd = [os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-y", "-framerate", str(a.fps), "-i", os.path.join(a.frames, "f_%04d.jpg"),
+    first = int(os.path.basename(frames[0])[2:6])
+    cmd = ["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps), "-start_number", str(first), "-i", os.path.join(a.frames, "f_%04d.jpg"),
            "-framerate", str(a.fps), "-i", os.path.join(tmp, "c_%04d.png")]
     if a.audio:
-        cmd += ["-i", a.audio]
+        cmd += ["-ss", f"{a.start:.3f}", "-i", a.audio]
     cmd += ["-filter_complex", "[0][1]overlay=format=auto", "-c:v", "libx264", "-preset", "slow", "-crf", a.crf,
             "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-    if a.audio:
-        cmd += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
+    if a.audio:   # v5: voice to -14 LUFS (all four reference Shorts measure -14.0 to -14.1), true peak -1.5 dB
+        cmd += ["-af", f"apad,atrim=0:{len(frames) / a.fps:.3f},loudnorm=I=-14:TP=-1.5:LRA=11",   # pad: the end hold outlasts the voice
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest"]
     subprocess.run(cmd + [a.out], check=True)
     print("CAPTIONS", len(caps), "captions ->", a.out)
 
